@@ -57,4 +57,5 @@ fi
 echo "✓ Đang chạy bản $ID"
 # Dọn bản cũ, chừa bản đang chạy và các bản mới nhất
 cd "$APP/releases"
-ls -1t | tail -n +$((KEEP + 1)) | grep -vx "$ID" | xargs -r rm -rf
+# (|| true: khi chưa đủ bản để xoá, grep không khớp gì và trả mã 1 → không được coi là deploy lỗi)
+ls -1t | tail -n +$((KEEP + 1)) | { grep -vx "$ID" || true; } | xargs -r rm -rf
