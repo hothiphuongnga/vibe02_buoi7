@@ -40,7 +40,7 @@ export default function LoginPage() {
         </div>
         <h1 className={styles.title}>CoffeePOS</h1>
         <p className="muted" style={{ textAlign: 'center', marginTop: 0 }}>
-          Đăng nhập để bắt đầu ca bán hàng
+          Đăng nhập để bắt đầu làm việc
         </p>
 
         <label className="label" htmlFor="username">
