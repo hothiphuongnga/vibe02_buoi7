@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { closePool } from './db.js';
 import { logger } from './lib/logger.js';
 
-const server = createApp().listen(config.port, () => {
+const server = createApp().listen(config.port, config.host, () => {
   logger.info(`CoffeePOS API chạy tại http://localhost:${config.port}`);
 });
 

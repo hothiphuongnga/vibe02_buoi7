@@ -98,6 +98,54 @@ npm run db:reset-test -w backend   # reset + seed DB test thủ công
 | Món bị tắt bán khi đang trong giỏ | E2E: báo lỗi, giỏ giữ nguyên |
 | Pha chế xử lý đơn | E2E: đã pha xong → tải lại → vẫn ở tab "Đã xong" |
 
+## Deploy tự động (CI/CD bằng GitHub Actions)
+
+Bản chạy thật: **http://42.96.2.112** (Swagger: http://42.96.2.112/api/docs/).
+
+```
+push main ──► api (test API + build) ──► e2e (Playwright) ──► deploy ──► VPS
+pull request ──► api ──► e2e            (không deploy)
+```
+
+Job `deploy` chỉ chạy khi **mọi test xanh**. Đây là câu trả lời cho chủ quán: code lỗi không lên được máy bán hàng.
+
+1. Runner build Next.js ở chế độ `standalone` và cài sẵn dependency của backend, đóng gói thành `release.tgz` ([scripts/build-release.sh](scripts/build-release.sh)). VPS chỉ có 1GB RAM nên không build trên server.
+2. Gửi gói lên server bằng `scp`, giải nén vào `/opt/coffeepos/releases/<số lần chạy>-<sha>`.
+3. [deploy/release.sh](deploy/release.sh) làm các bước sau:
+   - Chạy `db/schema.sql`. Mọi lệnh đều là `IF NOT EXISTS` nên chạy lại an toàn.
+   - Trỏ `current` sang bản mới, rồi restart 2 dịch vụ systemd.
+   - Kiểm tra `/api/health` và `/login`. **Nếu lỗi thì tự quay về bản trước.** Server chỉ giữ 5 bản gần nhất.
+4. Runner gọi lại site từ bên ngoài để xác nhận.
+
+| Trên server | |
+|---|---|
+| nginx `:80` | `/api/*` → backend `127.0.0.1:4000`, còn lại → Next.js `127.0.0.1:3000` ([deploy/nginx-coffeepos.conf](deploy/nginx-coffeepos.conf)) |
+| systemd | `coffeepos-backend`, `coffeepos-frontend` (chạy bằng user `deploy`) |
+| `/opt/coffeepos/shared/.env` | `DATABASE_URL`, `JWT_SECRET` (khác bản dev), `HOST=127.0.0.1`, `COOKIE_SECURE=false` (chỉ nằm trên server) |
+| user `deploy` | Không có mật khẩu, chỉ đăng nhập bằng SSH key của GitHub Actions. Sudo chỉ được `systemctl restart` 2 dịch vụ trên |
+
+**Cấu hình GitHub** (Settings → Secrets and variables → Actions):
+
+| Tên | Loại | Giá trị |
+|---|---|---|
+| `DEPLOY_SSH_KEY` | secret | Private key ed25519 dành riêng cho deploy (bản gốc trên máy dev: `~/.ssh/coffeepos_gha`) |
+| `DEPLOY_KNOWN_HOSTS` | secret | `ssh-keyscan -t rsa 42.96.2.112` (đã đối chiếu fingerprint) |
+| `DEPLOY_HOST` | variable | `42.96.2.112` |
+| `DEPLOY_USER` | variable | `deploy` |
+
+**Lệnh hay dùng:**
+- Cài server mới (chạy 1 lần, bằng root):
+  ```
+  scp -r deploy root@IP:/tmp/coffeepos-deploy
+  ssh root@IP 'bash /tmp/coffeepos-deploy/setup-server.sh "$(cat ~/.ssh/coffeepos_gha.pub)"'
+  ```
+  Sau đó điền `/opt/coffeepos/shared/.env`.
+- Xem log: `journalctl -u coffeepos-backend -f`
+- Quay về bản trước bằng tay: `bash /opt/coffeepos/releases/<id-cũ>/deploy/release.sh <id-cũ>`
+- Chạy lại deploy: tab Actions → chọn lần chạy → *Re-run jobs*.
+
+> **Chưa có HTTPS.** Site đang truy cập bằng IP qua HTTP. Vì vậy phải đặt `COOKIE_SECURE=false`, và mật khẩu đăng nhập đi trên đường truyền không mã hoá. Khi có domain: trỏ DNS về VPS, chạy `certbot --nginx`, rồi xoá dòng `COOKIE_SECURE` trong `.env` của server.
+
 ## Cơ sở dữ liệu (PostgreSQL 17 trên VPS)
 
 - Server: VPS Ubuntu 22.04 `42.96.2.112`. PostgreSQL **chỉ nghe `127.0.0.1:5432`**, không mở ra Internet.

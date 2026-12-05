@@ -16,7 +16,8 @@
 backend/            # Node.js + Express 5 + pg (API /api/*)
 frontend/           # Next.js 16 App Router (giao diện)
 db/                 # schema.sql, seed.sql (PostgreSQL 17)
-scripts/            # db-tunnel.sh
+scripts/            # db-tunnel.sh, build-release.sh (đóng gói deploy)
+deploy/             # setup-server.sh, release.sh, systemd unit, nginx (CD lên VPS — xem README)
 docs/               # Tài liệu dự án cho người đọc (uml, ui wireframe)
 ```
 

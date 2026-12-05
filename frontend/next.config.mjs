@@ -11,6 +11,9 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   turbopack: { root },
+  // Bản deploy: gói server tự chạy được (kèm node_modules tối thiểu) → VPS 1GB RAM không phải build.
+  output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
+  outputFileTracingRoot: root,
   // E2E build vào thư mục riêng để không đụng bản dev/build thường.
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // Swagger UI (/api/docs/) cần dấu "/" cuối để nạp file tĩnh; không để Next.js tự bỏ nó.

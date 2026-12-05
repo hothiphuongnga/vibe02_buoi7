@@ -15,8 +15,18 @@ export const config = {
   get jwtSecret() {
     return required('JWT_SECRET');
   },
+  // Trên server đặt HOST=127.0.0.1 để chỉ nginx gọi được API, không lộ cổng 4000 ra Internet.
+  get host() {
+    return process.env.HOST || undefined;
+  },
   get isProd() {
     return process.env.NODE_ENV === 'production';
+  },
+  // Cookie Secure chỉ được trình duyệt lưu qua HTTPS. Khi server chưa có HTTPS (chạy bằng IP)
+  // phải đặt COOKIE_SECURE=false, nếu không sẽ không đăng nhập được.
+  get cookieSecure() {
+    const flag = process.env.COOKIE_SECURE;
+    return flag === undefined ? this.isProd : flag === 'true';
   },
   jwtExpiresIn: '12h',
 };

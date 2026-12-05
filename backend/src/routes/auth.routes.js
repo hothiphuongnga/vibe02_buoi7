@@ -10,7 +10,7 @@ export const authRouter = Router();
 const cookieOptions = () => ({
   httpOnly: true,
   sameSite: 'lax',
-  secure: config.isProd,
+  secure: config.cookieSecure,
   path: '/',
   maxAge: 12 * 60 * 60 * 1000,
 });

@@ -62,3 +62,47 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # CD: chỉ chạy khi push vào main VÀ cả test API lẫn E2E đều xanh → code lỗi không lên máy bán hàng.
+  deploy:
+    name: Deploy lên VPS
+    runs-on: ubuntu-latest
+    needs: [api, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: http://${{ vars.DEPLOY_HOST }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false # không cắt ngang một lần deploy đang chạy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Đóng gói bản phát hành
+        run: bash scripts/build-release.sh release.tgz
+      - name: Cấu hình SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Gửi lên server và kích hoạt
+        env:
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+          ID: ${{ github.run_number }}-${{ github.sha }}
+        run: |
+          SSH="ssh -i ~/.ssh/deploy_key -o BatchMode=yes"
+          scp -i ~/.ssh/deploy_key -o BatchMode=yes release.tgz "$TARGET:/opt/coffeepos/incoming/$ID.tgz"
+          $SSH "$TARGET" "set -e
+            mkdir -p /opt/coffeepos/releases/$ID
+            tar -xzf /opt/coffeepos/incoming/$ID.tgz -C /opt/coffeepos/releases/$ID
+            rm -f /opt/coffeepos/incoming/$ID.tgz
+            bash /opt/coffeepos/releases/$ID/deploy/release.sh $ID"
+      - name: Kiểm tra từ bên ngoài
+        run: |
+          curl -fsS --retry 5 --retry-delay 2 --retry-all-errors "http://${{ vars.DEPLOY_HOST }}/api/health"
+          curl -fsS -o /dev/null -w 'Trang đăng nhập: HTTP %{http_code}\n' "http://${{ vars.DEPLOY_HOST }}/login"

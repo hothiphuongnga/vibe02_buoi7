@@ -10,6 +10,8 @@ build/
 *.tsbuildinfo
 next-env.d.ts
 .next-e2e/
+.next-release/
+release.tgz
 playwright-report/
 test-results/
 

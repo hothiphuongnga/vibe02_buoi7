@@ -1,0 +1,18 @@
+[Unit]
+Description=CoffeePOS Web (Next.js standalone)
+After=network.target coffeepos-backend.service
+
+[Service]
+User=deploy
+WorkingDirectory=/opt/coffeepos/current/web/frontend
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+Environment=NEXT_TELEMETRY_DISABLED=1
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+MemoryMax=350M
+
+[Install]
+WantedBy=multi-user.target
