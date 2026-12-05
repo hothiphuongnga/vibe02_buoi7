@@ -1,0 +1,8 @@
+.toolbar { display: grid; grid-template-columns: minmax(200px, 360px) 220px auto; gap: 10px; margin-bottom: 16px; }
+.toolbar > :last-child { justify-self: end; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.on { color: var(--color-success); font-weight: 600; }
+.off { color: var(--color-muted); }
+.inactive td { opacity: .6; }
+.history { margin: 8px 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+@media (max-width: 700px) { .toolbar { grid-template-columns: 1fr; } .toolbar > :last-child { justify-self: stretch; } }

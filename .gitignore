@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.env
+.env.*
+!.env.example
+.DS_Store
+.claude/settings.local.json
+.next/
+*.tsbuildinfo
+next-env.d.ts
+.next-e2e/
+playwright-report/
+test-results/
+
+# Chứa mật khẩu DB (SQLTools) — không commit
+.vscode/settings.json

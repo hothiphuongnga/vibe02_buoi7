@@ -1,0 +1,17 @@
+.filters { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)) auto; gap: 10px; align-items: end; margin-bottom: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+.kpi { padding: 14px 18px; display: grid; gap: 4px; }
+.kpiValue { font-size: 24px; }
+.chart { padding: 14px 18px; margin-bottom: 16px; }
+.chart h2 { font-size: 15px; margin-bottom: 8px; }
+.bars { display: grid; grid-template-columns: repeat(16, 1fr); gap: 8px; height: 150px; align-items: end; }
+.barCol { display: grid; grid-template-rows: auto 1fr auto; height: 100%; text-align: center; align-items: end; }
+.bar { background: var(--color-primary-light); border-radius: 4px 4px 0 0; min-height: 2px; }
+.peak { background: var(--color-primary); }
+.barValue { font-size: 11px; color: var(--color-muted); }
+.pager { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 14px; }
+@media (max-width: 900px) {
+  .filters { grid-template-columns: 1fr 1fr; }
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .bars { gap: 3px; }
+}

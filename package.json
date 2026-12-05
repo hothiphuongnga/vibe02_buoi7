@@ -1,0 +1,23 @@
+{
+  "name": "coffeepos",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n BE,FE -c yellow,cyan \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "dev:be": "npm run dev -w backend",
+    "dev:fe": "npm run dev -w frontend",
+    "build": "npm run build -w frontend",
+    "test": "npm test -w backend",
+    "seed:users": "npm run seed:users -w backend",
+    "test:api": "npm test -w backend",
+    "test:e2e": "playwright test",
+    "test:all": "npm run test:api && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "concurrently": "^9.2.1"
+  }
+}

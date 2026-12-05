@@ -1,0 +1,4 @@
+.box { width: min(400px, calc(100% - 32px)); padding: 28px 32px; display: grid; gap: 8px; }
+.logo { font-size: 44px; text-align: center; }
+.title { text-align: center; font-size: 24px; color: var(--color-primary); }
+.box button { margin-top: 12px; }

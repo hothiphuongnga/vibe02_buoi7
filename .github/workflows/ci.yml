@@ -1,0 +1,64 @@
+# Trả lời chủ quán: "Có cách nào chặn code lỗi trước khi lên máy bán hàng không?"
+# Mỗi push / pull request: test API (unit + integration) và E2E Playwright trên PostgreSQL test riêng của runner.
+# Bật branch protection "Require status checks" cho nhánh main → test đỏ thì không merge/deploy được.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  DATABASE_URL_TEST: postgres://coffeepos_app:ci_password@localhost:5432/coffeepos_test
+  JWT_SECRET: ci-only-secret
+
+jobs:
+  api:
+    name: API test + build
+    runs-on: ubuntu-latest
+    services:
+      postgres: &pg
+        image: postgres:17
+        env:
+          POSTGRES_USER: coffeepos_app
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: coffeepos_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U coffeepos_app"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Tạo schema
+        run: psql "$DATABASE_URL_TEST" -v ON_ERROR_STOP=1 -f db/schema.sql
+      - name: Test API (unit + integration)
+        run: npm run test:api
+      - name: Build frontend
+        run: npm run build
+
+  e2e:
+    name: E2E Playwright (desktop + mobile)
+    runs-on: ubuntu-latest
+    needs: api
+    services:
+      postgres: *pg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Tạo schema
+        run: psql "$DATABASE_URL_TEST" -v ON_ERROR_STOP=1 -f db/schema.sql
+      - name: Cài Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Chạy E2E
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

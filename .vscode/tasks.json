@@ -1,0 +1,13 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "DB: mở SSH tunnel tới VPS",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/db-tunnel.sh",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    }
+  ]
+}

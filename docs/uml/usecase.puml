@@ -1,0 +1,168 @@
+' ============================================================
+' COFFEEPOS — Use Case: Bán hàng
+' Phạm vi: màn bán hàng (checkout.html) + API tạo đơn (POST /api/orders)
+' Giả định (A1..A8) được ghi trong README.md
+' ============================================================
+
+@startuml usecase-ban-hang
+title COFFEEPOS — Sơ đồ Use Case: Bán hàng
+
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #FFF8EE
+  BorderColor #6F4E37
+}
+skinparam note {
+  BackgroundColor #FFF3CD
+  BorderColor #C9A227
+}
+
+' ---------- Tác nhân ----------
+actor "Nhân viên" as NV
+actor "Thu ngân" as TN
+actor "Pha chế" as PC
+actor "Quản lý" as QL
+actor "Chủ quán\n(admin)" as AD
+actor "GrabFood /\nShopeeFood" as APP <<hệ thống ngoài>>
+
+TN -up-|> NV
+PC -up-|> NV
+QL -up-|> NV
+AD -up-|> QL
+
+rectangle "Hệ thống CoffeePOS" {
+
+  usecase "Đăng nhập" as UC_LOGIN
+
+  package "Bán hàng — checkout.html" {
+    usecase "Tạo đơn hàng\n(Thanh toán)" as UC_ORDER
+    usecase "Chọn món" as UC_ITEM
+    usecase "Chọn số lượng\n(1–50 ly/món)" as UC_QTY
+    usecase "Chọn size\n(M / L +6.000đ)" as UC_SIZE
+    usecase "Nhập đơn giao hàng\n(kênh Grab/Shopee)" as UC_DELIVERY
+    usecase "In hóa đơn\n(mã CP-…)" as UC_RECEIPT
+  }
+
+  package "Xử lý phía server — POST /api/orders" {
+    usecase "Xác thực phiên\n(authorize)" as UC_AUTH
+    usecase "Kiểm tra hợp lệ đơn\n(≥1 món, qty 1–50)" as UC_VALIDATE
+    usecase "Tính tổng tiền\n(giá từ CSDL + phụ thu size)" as UC_TOTAL
+    usecase "Lưu orders &\norder_items" as UC_SAVE
+  }
+
+  package "Quầy pha" {
+    usecase "Xem đơn chờ pha" as UC_QUEUE
+    usecase "Cập nhật trạng thái\nđã pha xong" as UC_DONE
+  }
+
+  package "Quản trị sản phẩm" {
+    usecase "Thêm món" as UC_ADD
+    usecase "Sửa giá bán" as UC_PRICE
+  }
+
+  usecase "Xem lịch sử đơn /\ndoanh thu" as UC_REPORT
+}
+
+' ---------- Liên kết tác nhân ----------
+NV --> UC_LOGIN
+TN --> UC_ORDER
+TN --> UC_RECEIPT
+TN --> UC_DELIVERY
+APP ..> UC_DELIVERY : đơn đến\n(thu ngân nhập lại)
+PC --> UC_QUEUE
+PC --> UC_DONE
+QL --> UC_REPORT
+AD --> UC_ADD
+AD --> UC_PRICE
+
+' ---------- include / extend ----------
+UC_ORDER ..> UC_ITEM : <<include>>
+UC_ITEM ..> UC_QTY : <<include>>
+UC_ITEM ..> UC_SIZE : <<include>>
+UC_ORDER ..> UC_AUTH : <<include>>
+UC_ORDER ..> UC_VALIDATE : <<include>>
+UC_ORDER ..> UC_TOTAL : <<include>>
+UC_ORDER ..> UC_SAVE : <<include>>
+UC_DELIVERY .> UC_ORDER : <<extend>>
+UC_RECEIPT .> UC_ORDER : <<extend>>
+UC_ADD ..> UC_AUTH : <<include>>
+UC_PRICE ..> UC_AUTH : <<include>>
+UC_DONE .> UC_QUEUE : <<extend>>
+UC_QUEUE ..> UC_SAVE : đọc đơn\nđã lưu
+
+' ---------- Ghi chú: lỗi thật trong server.js ----------
+note right of UC_AUTH
+  <b>LỖI #1:</b> POST /api/orders
+  chưa gọi authorize()
+  → ai cũng tạo được đơn.
+end note
+
+note right of UC_VALIDATE
+  <b>LỖI #2:</b> qty âm vẫn trả 201
+  (integration test buổi 6 đã bắt).
+  Đúng: 400 khi qty ∉ [1, 50]
+  hoặc đơn rỗng.
+end note
+
+note right of UC_TOTAL
+  <b>LỖI #3:</b> tổng tiền lấy price
+  do trình duyệt gửi lên.
+  Đúng: bỏ qua price của client,
+  tra products.price trong CSDL.
+  <b>Thay đổi:</b> size L +6.000đ/ly.
+end note
+
+note bottom of UC_PRICE
+  Chỉ admin được sửa giá
+  (authorize role = admin).
+end note
+@enduml
+
+
+' ============================================================
+' Use Case phụ: trả lời câu hỏi của chủ quán
+'  - "Sửa giá xong làm sao biết không tính sai?"
+'  - "Có cách nào chặn code lỗi trước khi lên máy bán hàng không?"
+' ============================================================
+
+@startuml usecase-chat-luong
+title COFFEEPOS — Use Case: Đảm bảo chất lượng trước khi deploy
+
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Lập trình viên" as DEV
+actor "Chủ quán\n(admin)" as AD
+actor "CI\n(GitHub Actions)" as CI <<hệ thống>>
+actor "Vercel" as VC <<hệ thống>>
+
+rectangle "Quy trình phát triển CoffeePOS" {
+  usecase "Đẩy code / mở Pull Request" as UC_PUSH
+  usecase "Chạy unit test\ntính tiền" as UC_UNIT
+  usecase "Chạy integration test\nPOST /api/orders" as UC_INT
+  usecase "Chặn merge khi\ntest đỏ" as UC_BLOCK
+  usecase "Deploy lên Vercel\n(api/index.js)" as UC_DEPLOY
+  usecase "Kiểm tra /api/health" as UC_HEALTH
+  usecase "Đối soát giá sau khi sửa\n(test tổng tiền theo bảng giá)" as UC_CHECKPRICE
+}
+
+DEV --> UC_PUSH
+UC_PUSH ..> UC_UNIT : <<include>>
+UC_PUSH ..> UC_INT : <<include>>
+CI --> UC_UNIT
+CI --> UC_INT
+UC_BLOCK .> UC_PUSH : <<extend>>\n[test thất bại]
+VC --> UC_DEPLOY
+UC_DEPLOY ..> UC_HEALTH : <<include>>
+AD --> UC_CHECKPRICE
+UC_CHECKPRICE ..> UC_UNIT : <<include>>
+
+note right of UC_UNIT
+  Test cũ phải fail rõ chỗ
+  khi thêm phụ thu size L +6.000đ
+  → chỉ ra đúng hàm tính tiền cần sửa.
+end note
+@enduml
