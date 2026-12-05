@@ -7,7 +7,7 @@
 }
 .product:hover { border-color: var(--color-primary-light); }
 .product:active { transform: scale(.98); }
-.thumb { display: grid; place-items: center; height: 90px; border-radius: var(--radius-sm); background: #ede3d9; font-size: 38px; }
+.thumb { display: grid; place-items: center; height: 90px; border-radius: var(--radius-sm); background: #e1efe6; font-size: 38px; }
 .productName { font-weight: 600; }
 .productFoot { display: flex; justify-content: space-between; align-items: center; }
 .plus {

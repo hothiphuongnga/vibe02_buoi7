@@ -3,13 +3,14 @@
 ## Màu (CSS variables)
 ```css
 :root {
-  --color-primary: #6F4E37;   /* nâu cà phê */
-  --color-primary-light: #A67B5B;
+  --color-primary: #1F7A4A;   /* xanh lá (hover #186139) */
+  --color-primary-light: #5AA97B;
+  --color-primary-soft: #E6F4EC;
   --color-accent: #F2C14E;
-  --color-bg: #FAF7F2;
+  --color-bg: #F4FAF6;
   --color-surface: #FFFFFF;
-  --color-text: #2B2118;
-  --color-muted: #8A7F76;
+  --color-text: #1C2A21;
+  --color-muted: #66746B;   /* tương phản ≥ 4.5:1 trên nền */
   --color-success: #2E7D32;
   --color-danger: #C62828;
 }
