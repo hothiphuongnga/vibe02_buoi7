@@ -1,11 +1,12 @@
 # Trả lời chủ quán: "Có cách nào chặn code lỗi trước khi lên máy bán hàng không?"
 # Mỗi push / pull request: test API (unit + integration) và E2E Playwright trên PostgreSQL test riêng của runner.
 # Bật branch protection "Require status checks" cho nhánh main → test đỏ thì không merge/deploy được.
+# Nhánh beta: cùng bộ test, xanh thì deploy lên môi trường thử nghiệm beta.vibe02-htpn.buzz (DB coffeepos_beta).
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta]
   pull_request:
 
 env:
@@ -106,3 +107,51 @@ jobs:
         run: |
           curl -fsS --retry 5 --retry-delay 2 --retry-all-errors "http://${{ vars.DEPLOY_HOST }}/api/health"
           curl -fsS -o /dev/null -w 'Trang đăng nhập: HTTP %{http_code}\n' "http://${{ vars.DEPLOY_HOST }}/login"
+
+  # CD bản beta: cùng VPS nhưng thư mục, dịch vụ (cổng 4001/3001), DB và domain riêng → không ảnh hưởng bản chính thức.
+  deploy-beta:
+    name: Deploy bản beta lên VPS
+    runs-on: ubuntu-latest
+    needs: [api, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/beta'
+    environment:
+      name: beta
+      url: https://beta.vibe02-htpn.buzz
+    concurrency:
+      group: deploy-beta
+      cancel-in-progress: false
+    env:
+      BETA_DOMAIN: beta.vibe02-htpn.buzz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Đóng gói bản phát hành (backend beta ở cổng 4001)
+        run: BACKEND_URL=http://127.0.0.1:4001 bash scripts/build-release.sh release.tgz
+      - name: Cấu hình SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Gửi lên server và kích hoạt
+        env:
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+          ID: beta-${{ github.run_number }}-${{ github.sha }}
+        run: |
+          SSH="ssh -i ~/.ssh/deploy_key -o BatchMode=yes"
+          scp -i ~/.ssh/deploy_key -o BatchMode=yes release.tgz "$TARGET:/opt/coffeepos-beta/incoming/$ID.tgz"
+          $SSH "$TARGET" "set -e
+            mkdir -p /opt/coffeepos-beta/releases/$ID
+            tar -xzf /opt/coffeepos-beta/incoming/$ID.tgz -C /opt/coffeepos-beta/releases/$ID
+            rm -f /opt/coffeepos-beta/incoming/$ID.tgz
+            bash /opt/coffeepos-beta/releases/$ID/deploy/release.sh $ID beta"
+      # Gọi HTTPS thật (có kiểm chứng chỉ). --resolve trỏ thẳng về VPS → không phụ thuộc DNS cache của runner.
+      - name: Kiểm tra từ bên ngoài (HTTPS)
+        run: |
+          RESOLVE="--resolve $BETA_DOMAIN:443:${{ vars.DEPLOY_HOST }}"
+          curl -fsS --retry 5 --retry-delay 2 --retry-all-errors $RESOLVE "https://$BETA_DOMAIN/api/health"
+          curl -fsS -o /dev/null -w 'Trang đăng nhập beta: HTTP %{http_code}\n' $RESOLVE "https://$BETA_DOMAIN/login"

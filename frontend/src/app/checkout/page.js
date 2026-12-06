@@ -1,11 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import AppShell from '@/components/AppShell/AppShell';
+import PaymentQrModal from '@/components/PaymentQrModal/PaymentQrModal';
 import { api } from '@/lib/api';
 import { cartReducer, isValidQty, linePreview, MAX_QTY, MIN_QTY, previewTotals } from '@/lib/cart';
 import { CHANNEL_LABEL, formatVND } from '@/lib/format';
+import { PAYMENT_METHOD_LABEL } from '@/lib/payments';
 import styles from './checkout.module.css';
 
 const ROLES = ['cashier', 'manager', 'admin'];
@@ -30,6 +32,9 @@ function Checkout() {
   const [channel, setChannel] = useState('counter');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [pendingCode, setPendingCode] = useState(null); // đơn đang chờ khách chuyển khoản
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     Promise.all([api('/products'), api('/categories')])
@@ -50,17 +55,37 @@ function Checkout() {
   const totals = previewTotals(cart);
   const hasInvalidQty = cart.some((l) => !isValidQty(l.qty));
   const canPay = cart.length > 0 && !hasInvalidQty && !submitting;
+  // Đơn Grab/Shopee đã thanh toán qua ứng dụng giao hàng → chỉ đơn tại quầy mới chọn chuyển khoản.
+  const method = channel === 'counter' ? paymentMethod : 'cash';
+
+  const goToReceipt = useCallback((code) => router.push(`/receipt/${code}`), [router]);
+  const onTransferCancelled = useCallback((code) => {
+    setPendingCode(null);
+    setSubmitting(false);
+    dispatch({ type: 'clear' });
+    setNotice(`Đã huỷ đơn ${code}`);
+  }, []);
 
   async function pay() {
     setSubmitError('');
+    setNotice('');
     setSubmitting(true);
     try {
       // Chỉ gửi mã món + size + số lượng. KHÔNG gửi giá — server tự tính (lỗi #3).
       const order = await api('/orders', {
         method: 'POST',
-        body: { channel, items: cart.map((l) => ({ productId: l.product.id, size: l.size, qty: l.qty })) },
+        body: {
+          channel,
+          paymentMethod: method,
+          items: cart.map((l) => ({
+            productId: l.product.id,
+            size: l.size,
+            qty: l.qty,
+          })),
+        },
       });
-      router.push(`/receipt/${order.code}`);
+      if (order.paymentStatus === 'paid') goToReceipt(order.code);
+      else setPendingCode(order.code);
     } catch (err) {
       setSubmitError(err.message);
       setSubmitting(false);
@@ -123,15 +148,42 @@ function Checkout() {
       <aside className={`card ${styles.cart}`} aria-label="Đơn hiện tại">
         <h2 className={styles.cartTitle}>Đơn hiện tại</h2>
 
-        <div>
-          <span className="label">Kênh bán</span>
-          <div className="tabs">
-            {CHANNELS.map((c) => (
-              <button key={c} type="button" className="tab" aria-pressed={channel === c} onClick={() => setChannel(c)}>
-                {CHANNEL_LABEL[c]}
-              </button>
-            ))}
+        <div className={styles.options}>
+          <div>
+            <span className="label">Kênh bán</span>
+            <div className="tabs">
+              {CHANNELS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className="tab"
+                  aria-pressed={channel === c}
+                  onClick={() => setChannel(c)}
+                >
+                  {CHANNEL_LABEL[c]}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {channel === 'counter' && (
+            <div>
+              <span className="label">Thanh toán</span>
+              <div className="tabs" role="group" aria-label="Phương thức thanh toán">
+                {Object.entries(PAYMENT_METHOD_LABEL).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className="tab"
+                    aria-pressed={paymentMethod === m}
+                    onClick={() => setPaymentMethod(m)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <ul className={styles.lines}>
@@ -148,6 +200,11 @@ function Checkout() {
           {hasInvalidQty && (
             <p className="alert alert-error" role="alert">
               ⚠ Số lượng phải từ {MIN_QTY} đến {MAX_QTY}
+            </p>
+          )}
+          {notice && (
+            <p className="alert alert-warn" role="status">
+              {notice}
             </p>
           )}
           {submitError && (
@@ -173,11 +230,15 @@ function Checkout() {
               Hủy đơn
             </button>
             <button type="button" className="btn btn-primary" disabled={!canPay} onClick={pay}>
-              {submitting ? 'Đang gửi…' : `Thanh toán · ${formatVND(totals.total)}`}
+              {submitting
+                ? 'Đang gửi…'
+                : `${method === 'transfer' ? 'Tạo mã QR' : 'Thanh toán'} · ${formatVND(totals.total)}`}
             </button>
           </div>
         </div>
       </aside>
+
+      {pendingCode && <PaymentQrModal code={pendingCode} onPaid={goToReceipt} onCancelled={onTransferCancelled} />}
     </div>
   );
 }

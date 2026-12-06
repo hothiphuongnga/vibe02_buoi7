@@ -17,6 +17,7 @@
 
 .cart { position: sticky; top: 72px; display: grid; gap: 14px; padding: 16px; max-height: calc(100vh - 88px); grid-template-rows: auto auto 1fr auto; }
 .cartTitle { font-size: 17px; }
+.options { display: grid; gap: 12px; }
 .lines { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 80px; }
 .empty { padding: 24px 0; text-align: center; }
 .line { padding: 10px 0; border-bottom: 1px dashed var(--color-border); display: grid; gap: 8px; }

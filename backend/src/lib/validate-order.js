@@ -1,9 +1,9 @@
-import { CHANNELS, MAX_LINES_PER_ORDER, MAX_QTY, MIN_QTY, SIZES } from './constants.js';
+import { CHANNELS, MAX_LINES_PER_ORDER, MAX_QTY, MIN_QTY, PAYMENT_METHODS, SIZES } from './constants.js';
 import { HttpError } from './http-error.js';
 
 /**
  * Kiểm tra body của POST /api/orders. Trường price (nếu client gửi) bị bỏ qua hoàn toàn.
- * @returns {{channel:string, items:{productId:number, size:'M'|'L'|null, qty:number}[]}}
+ * @returns {{channel:string, paymentMethod:'cash'|'transfer', items:{productId:number, size:'M'|'L'|null, qty:number}[]}}
  */
 export function validateOrderPayload(body) {
   const items = body?.items;
@@ -17,6 +17,8 @@ export function validateOrderPayload(body) {
   const errors = [];
   const channel = body.channel ?? 'counter';
   if (!CHANNELS.includes(channel)) errors.push('Kênh bán không hợp lệ');
+  const paymentMethod = body.paymentMethod ?? 'cash';
+  if (!PAYMENT_METHODS.includes(paymentMethod)) errors.push('Phương thức thanh toán chỉ được là cash hoặc transfer');
 
   const clean = items.map((item, i) => {
     const label = `Món #${i + 1}`;
@@ -30,5 +32,5 @@ export function validateOrderPayload(body) {
   });
 
   if (errors.length > 0) throw new HttpError(400, errors[0], errors);
-  return { channel, items: clean };
+  return { channel, paymentMethod, items: clean };
 }

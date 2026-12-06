@@ -165,6 +165,62 @@ Trong VS Code có thể chạy task **"DB: mở SSH tunnel tới VPS"** (Termina
 
 > Lưu ý: mã nguồn gốc `coffee-pos-node` dùng `node:sqlite`. Muốn dùng PostgreSQL thì phần truy cập dữ liệu phải chuyển sang driver `pg` và đọc `DATABASE_URL` từ `.env`.
 
+## Thanh toán chuyển khoản (VietQR + SePay)
+
+Luồng: thu ngân chọn **Chuyển khoản** → đơn được tạo ở trạng thái `unpaid` (chưa vào quầy pha) → màn hình hiện mã VietQR
+(số tiền = tổng server tính, nội dung = mã đơn bỏ dấu, VD `CP000123`) → khách chuyển → SePay gọi
+`POST /api/payments/sepay/webhook` → đúng tài khoản + đúng mã đơn + **đúng số tiền** thì đơn thành `paid` và vào quầy pha.
+Màn thu ngân hỏi trạng thái mỗi 3 giây rồi tự chuyển sang hoá đơn.
+
+- Chuyển thiếu/thừa, đơn đã huỷ, trả hai lần, không rõ mã đơn → **không** tự xác nhận; giao dịch vẫn được lưu ở
+  `payment_transactions` (`match_result`, `note`) để quản lý đối soát/hoàn tiền.
+- Quản lý có nút **Xác nhận thủ công** (bắt buộc lý do); thu ngân có **Khách trả tiền mặt** và **Huỷ đơn** (bắt buộc lý do).
+  Mọi thao tác tay ghi vào `payment_audit_logs` (ai, khi nào, lý do).
+- Báo cáo doanh thu chỉ tính đơn đã thanh toán, có tách theo phương thức.
+
+Biến môi trường (thêm vào `.env` và `/opt/coffeepos/shared/.env`; thiếu `BANK_*` thì chỉ tắt chuyển khoản):
+
+| Biến | Ví dụ | Ý nghĩa |
+|------|-------|---------|
+| `BANK_CODE` | `ACB` | Mã ngân hàng theo VietQR |
+| `BANK_ACCOUNT_NO` | | Số tài khoản nhận, phải trùng tài khoản liên kết SePay |
+| `BANK_ACCOUNT_NAME` | `NGUYEN VAN A` | Tên chủ tài khoản, viết hoa không dấu (hiện dưới mã QR) |
+| `SEPAY_WEBHOOK_API_KEY` | | Chuỗi ngẫu nhiên dài, nhập giống hệt ở SePay → Webhook → Xác thực "API Key" |
+
+Cấu hình SePay: **Cấu hình công ty → Cấu trúc mã thanh toán**: tiền tố `CP`, hậu tố 6 chữ số.
+**Webhook**: URL `https://<domain>/api/payments/sepay/webhook`, kiểu xác thực API Key. Chạy local thì mở tunnel
+(`cloudflared tunnel --url http://localhost:4000`) và trỏ webhook vào URL tunnel.
+
+### DB beta (thử tính năng trước khi lên chính thức)
+
+`coffeepos_beta` (chạy app) và `coffeepos_beta_test` (integration test), user riêng `coffeepos_beta` không có quyền trên DB
+chính thức. Chuỗi kết nối nằm trong `.env.beta` (không commit).
+
+```bash
+./scripts/db-tunnel.sh   # terminal 1
+npm run dev:beta         # BE + FE dùng coffeepos_beta
+npm run test:beta        # test API trên coffeepos_beta_test
+```
+
+### Môi trường beta trên VPS: https://beta.vibe02-htpn.buzz
+
+Push lên nhánh **`beta`** → CI chạy đủ test API + E2E → xanh thì job `deploy-beta` deploy (GitHub environment `beta`).
+Chạy song song với bản chính thức trên cùng VPS nhưng tách riêng hoàn toàn:
+
+| | Chính thức (`main`) | Beta (`beta`) |
+|---|---|---|
+| Thư mục | `/opt/coffeepos` | `/opt/coffeepos-beta` |
+| Dịch vụ systemd | `coffeepos-backend` / `-frontend` | `coffeepos-beta-backend` / `-frontend` |
+| Cổng nội bộ | 4000 / 3000 | 4001 / 3001 |
+| Database | `coffeepos` | `coffeepos_beta` |
+| nginx | site `coffeepos` (default) | site `coffeepos-beta`, `server_name beta.vibe02-htpn.buzz` |
+
+- Cài một lần (root, đã chạy): `bash deploy/beta/setup-beta.sh`. Cấu hình `.env` của beta nằm ở `/opt/coffeepos-beta/shared/.env`.
+- DNS: bản ghi **A** `beta` → `42.96.2.112` tại nhà cung cấp tên miền.
+- HTTPS: đã cài bằng `certbot --nginx -d beta.vibe02-htpn.buzz` (Let's Encrypt, tự gia hạn qua `certbot.timer`;
+  HTTP tự chuyển sang HTTPS; cookie đăng nhập có cờ `Secure`). `setup-beta.sh` không ghi đè site đã có HTTPS.
+- Webhook SePay cho beta: `https://beta.vibe02-htpn.buzz/api/payments/sepay/webhook`.
+
 ## Xem sơ đồ
 
 - VS Code: cài extension **PlantUML** (jebbs.plantuml), mở file `.puml`, nhấn `Alt+D`.

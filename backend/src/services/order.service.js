@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 import { query, withTransaction } from '../db.js';
 import { HttpError } from '../lib/http-error.js';
 import { buildOrderFilter } from '../lib/order-filter.js';
@@ -13,6 +14,9 @@ function toOrderDto(row, items) {
     channel: row.channel,
     counterNo: row.counter_no,
     status: row.status,
+    paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status,
+    paidAt: row.paid_at ?? null,
     cashierName: row.cashier_name ?? null,
     subtotal: row.subtotal,
     sizeSurcharge: row.size_surcharge,
@@ -52,7 +56,12 @@ async function insertItems(client, orderId, lines) {
 
 /** Lỗi #2, #3 trong đề: validate qty và tính tiền bằng giá trong CSDL, không tin price từ trình duyệt. */
 export async function createOrder(body, user) {
-  const { channel, items } = validateOrderPayload(body);
+  const { channel, paymentMethod, items } = validateOrderPayload(body);
+  if (paymentMethod === 'transfer' && !config.bank) {
+    throw new HttpError(503, 'Quán chưa cấu hình tài khoản nhận chuyển khoản');
+  }
+  // Tiền mặt: thu ngân đã nhận tiền khi tạo đơn. Chuyển khoản: chờ SePay báo về mới tính là đã trả.
+  const paid = paymentMethod === 'cash';
 
   return withTransaction(async (client) => {
     const ids = [...new Set(items.map((i) => i.productId))];
@@ -70,9 +79,20 @@ export async function createOrder(body, user) {
     const {
       rows: [order],
     } = await client.query(
-      `INSERT INTO orders (channel, counter_no, cashier_id, subtotal, size_surcharge, total)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [channel, user.counterNo ?? 1, user.id, priced.subtotal, priced.sizeSurcharge, priced.total],
+      `INSERT INTO orders (channel, counter_no, cashier_id, subtotal, size_surcharge, total,
+                           payment_method, payment_status, paid_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9 THEN now() END) RETURNING *`,
+      [
+        channel,
+        user.counterNo ?? 1,
+        user.id,
+        priced.subtotal,
+        priced.sizeSurcharge,
+        priced.total,
+        paymentMethod,
+        paid ? 'paid' : 'unpaid',
+        paid,
+      ],
     );
     await insertItems(client, order.id, priced.lines);
     return toOrderDto({ ...order, cashier_name: user.fullName }, priced.lines);
@@ -119,7 +139,7 @@ export async function getBaristaQueue(status) {
     `SELECT o.id, o.code, o.channel, o.status, o.created_at, o.done_at,
             json_agg(json_build_object('name', oi.product_name, 'size', oi.size, 'qty', oi.qty) ORDER BY oi.id) AS items
      FROM orders o JOIN order_items oi ON oi.order_id = o.id
-     WHERE o.status = $1 ${status === 'done' ? `AND ${doneToday}` : ''}
+     WHERE o.status = $1 AND o.payment_status = 'paid' ${status === 'done' ? `AND ${doneToday}` : ''}
      GROUP BY o.id
      ORDER BY ${status === 'pending' ? 'o.created_at ASC' : 'o.done_at DESC'}
      LIMIT 100`,
@@ -130,7 +150,7 @@ export async function getBaristaQueue(status) {
   } = await query(
     `SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending,
             count(*) FILTER (WHERE status = 'done' AND ${doneToday})::int AS done
-     FROM orders o`,
+     FROM orders o WHERE payment_status = 'paid'`,
   );
   return {
     counts,
@@ -151,12 +171,13 @@ export async function markOrderDone(id) {
   if (!Number.isInteger(orderId) || orderId <= 0) throw new HttpError(400, 'Mã đơn không hợp lệ');
   const { rows } = await query(
     `UPDATE orders SET status = 'done', done_at = now()
-     WHERE id = $1 AND status = 'pending' RETURNING id, code, status, done_at`,
+     WHERE id = $1 AND status = 'pending' AND payment_status = 'paid' RETURNING id, code, status, done_at`,
     [orderId],
   );
   if (rows.length > 0) return { id: rows[0].id, code: rows[0].code, status: rows[0].status, doneAt: rows[0].done_at };
 
-  const { rowCount } = await query('SELECT 1 FROM orders WHERE id = $1', [orderId]);
-  if (rowCount === 0) throw new HttpError(404, 'Không tìm thấy đơn');
+  const { rows: existing } = await query('SELECT status, payment_status FROM orders WHERE id = $1', [orderId]);
+  if (existing.length === 0) throw new HttpError(404, 'Không tìm thấy đơn');
+  if (existing[0].payment_status !== 'paid') throw new HttpError(409, 'Đơn chưa thanh toán, chưa được pha');
   throw new HttpError(409, 'Đơn này đã được xử lý trước đó');
 }

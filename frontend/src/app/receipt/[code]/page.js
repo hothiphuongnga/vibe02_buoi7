@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell/AppShell';
+import PaymentQrModal from '@/components/PaymentQrModal/PaymentQrModal';
 import { api } from '@/lib/api';
 import { CHANNEL_LABEL, formatDateTime, formatVND } from '@/lib/format';
+import { PAYMENT_METHOD_LABEL } from '@/lib/payments';
 import styles from './receipt.module.css';
 
 const ROLES = ['cashier', 'manager', 'admin'];
@@ -22,20 +24,37 @@ function Receipt() {
   const { code } = useParams();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
+  const [showQr, setShowQr] = useState(false);
 
   // Đọc lại đơn từ server, không dùng dữ liệu trình duyệt đang giữ.
-  useEffect(() => {
+  const load = useCallback(() => {
     api(`/orders/${encodeURIComponent(code)}`)
       .then(setOrder)
       .catch((err) => setError(err.message));
   }, [code]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Modal báo đã trả / đã huỷ → đóng và tải lại hoá đơn để hiện trạng thái mới.
+  const onSettled = useCallback(() => {
+    setShowQr(false);
+    load();
+  }, [load]);
 
   if (error) return <p className="page alert alert-error">{error}</p>;
   if (!order) return <p className="page muted">Đang tải hóa đơn…</p>;
 
   return (
     <div className={styles.wrap}>
-      <p className={`${styles.success} no-print`}>✓ Thanh toán thành công</p>
+      <PaymentBanner order={order} />
+      {isAwaitingTransfer(order) && (
+        <button type="button" className="btn btn-primary no-print" onClick={() => setShowQr(true)}>
+          Mở mã QR chuyển khoản
+        </button>
+      )}
+      {showQr && <PaymentQrModal code={order.code} onPaid={onSettled} onCancelled={onSettled} />}
 
       <article className={`card ${styles.paper}`}>
         <header className={styles.center}>
@@ -56,6 +75,8 @@ function Receipt() {
           </dd>
           <dt>Kênh</dt>
           <dd>{CHANNEL_LABEL[order.channel]}</dd>
+          <dt>Thanh toán</dt>
+          <dd>{PAYMENT_METHOD_LABEL[order.paymentMethod]}</dd>
         </dl>
 
         <ul className={styles.items}>
@@ -104,4 +125,16 @@ function Receipt() {
       </div>
     </div>
   );
+}
+
+const isAwaitingTransfer = (o) =>
+  o.paymentMethod === 'transfer' && o.paymentStatus === 'unpaid' && o.status !== 'cancelled';
+
+function PaymentBanner({ order }) {
+  const cls = 'no-print';
+  if (order.status === 'cancelled') return <p className={`alert alert-error ${cls}`}>Đơn đã huỷ</p>;
+  if (order.paymentStatus !== 'paid') {
+    return <p className={`alert alert-warn ${cls}`}>Đơn chưa thanh toán: đang chờ khách chuyển khoản</p>;
+  }
+  return <p className={`${styles.success} ${cls}`}>✓ Thanh toán thành công</p>;
 }

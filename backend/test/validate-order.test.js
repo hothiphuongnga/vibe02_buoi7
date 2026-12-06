@@ -8,7 +8,7 @@ const rejects = (body) => assert.throws(() => validateOrderPayload(body), { stat
 describe('validateOrderPayload — luật bán hàng', () => {
   it('đơn hợp lệ', () => {
     const r = validateOrderPayload({ items: [item({ qty: 2 })] });
-    assert.deepEqual(r, { channel: 'counter', items: [{ productId: 1, size: 'M', qty: 2 }] });
+    assert.deepEqual(r, { channel: 'counter', paymentMethod: 'cash', items: [{ productId: 1, size: 'M', qty: 2 }] });
   });
 
   it('đơn phải có ít nhất một món', () => {
