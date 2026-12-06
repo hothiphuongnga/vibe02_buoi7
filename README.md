@@ -121,7 +121,7 @@ Job `deploy` chỉ chạy khi **mọi test xanh**. Đây là câu trả lời ch
 |---|---|
 | nginx `:80` | `/api/*` → backend `127.0.0.1:4000`, còn lại → Next.js `127.0.0.1:3000` ([deploy/nginx-coffeepos.conf](deploy/nginx-coffeepos.conf)) |
 | systemd | `coffeepos-backend`, `coffeepos-frontend` (chạy bằng user `deploy`) |
-| `/opt/coffeepos/shared/.env` | `DATABASE_URL`, `JWT_SECRET` (khác bản dev), `HOST=127.0.0.1`, `COOKIE_SECURE=false` (chỉ nằm trên server) |
+| `/opt/coffeepos/shared/.env` | `DATABASE_URL`, `JWT_SECRET` (khác bản dev), `HOST=127.0.0.1`, cấu hình thanh toán (chỉ nằm trên server) |
 | user `deploy` | Không có mật khẩu, chỉ đăng nhập bằng SSH key của GitHub Actions. Sudo chỉ được `systemctl restart` 2 dịch vụ trên |
 
 **Cấu hình GitHub** (Settings → Secrets and variables → Actions):
@@ -144,7 +144,11 @@ Job `deploy` chỉ chạy khi **mọi test xanh**. Đây là câu trả lời ch
 - Quay về bản trước bằng tay: `bash /opt/coffeepos/releases/<id-cũ>/deploy/release.sh <id-cũ>`
 - Chạy lại deploy: tab Actions → chọn lần chạy → *Re-run jobs*.
 
-> **Chưa có HTTPS.** Site đang truy cập bằng IP qua HTTP. Vì vậy phải đặt `COOKIE_SECURE=false`, và mật khẩu đăng nhập đi trên đường truyền không mã hoá. Khi có domain: trỏ DNS về VPS, chạy `certbot --nginx`, rồi xoá dòng `COOKIE_SECURE` trong `.env` của server.
+> **HTTPS:** https://vibe02-htpn.buzz (Let's Encrypt, tự gia hạn qua `certbot.timer`). Chứng chỉ lấy bằng
+> `certbot certonly --nginx -d vibe02-htpn.buzz` (không để certbot tự sửa cấu hình nginx), cấu hình ở
+> [deploy/nginx-coffeepos-https.conf](deploy/nginx-coffeepos-https.conf): mọi truy cập HTTP, kể cả qua IP, chuyển sang
+> HTTPS; cookie đăng nhập có cờ `Secure`; bật HSTS. Server mới chưa có chứng chỉ thì `setup-server.sh` dùng bản chỉ HTTP
+> (`nginx-coffeepos.conf`) và cần đặt `COOKIE_SECURE=false` cho tới khi có HTTPS.
 
 ## Cơ sở dữ liệu (PostgreSQL 17 trên VPS)
 

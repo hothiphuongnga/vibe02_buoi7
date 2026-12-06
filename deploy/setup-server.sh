@@ -58,7 +58,12 @@ install -m 644 "$HERE/coffeepos-backend.service" "$HERE/coffeepos-frontend.servi
 systemctl daemon-reload
 systemctl enable coffeepos-backend coffeepos-frontend
 
-install -m 644 "$HERE/nginx-coffeepos.conf" /etc/nginx/sites-available/coffeepos
+# Đã có chứng chỉ Let's Encrypt → bản HTTPS; server mới chưa có → bản chỉ HTTP (xin chứng chỉ rồi chạy lại script).
+if [ -f /etc/letsencrypt/live/vibe02-htpn.buzz/fullchain.pem ]; then
+  install -m 644 "$HERE/nginx-coffeepos-https.conf" /etc/nginx/sites-available/coffeepos
+else
+  install -m 644 "$HERE/nginx-coffeepos.conf" /etc/nginx/sites-available/coffeepos
+fi
 ln -sfn /etc/nginx/sites-available/coffeepos /etc/nginx/sites-enabled/coffeepos
 rm -f /etc/nginx/sites-enabled/default
 nginx -t && systemctl enable --now nginx && systemctl reload nginx
