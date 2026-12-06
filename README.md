@@ -202,7 +202,7 @@ npm run dev:beta         # BE + FE dùng coffeepos_beta
 npm run test:beta        # test API trên coffeepos_beta_test
 ```
 
-### Môi trường beta trên VPS: http://beta.vibe02-htpn.buzz
+### Môi trường beta trên VPS: https://beta.vibe02-htpn.buzz
 
 Push lên nhánh **`beta`** → CI chạy đủ test API + E2E → xanh thì job `deploy-beta` deploy (GitHub environment `beta`).
 Chạy song song với bản chính thức trên cùng VPS nhưng tách riêng hoàn toàn:
@@ -217,8 +217,8 @@ Chạy song song với bản chính thức trên cùng VPS nhưng tách riêng h
 
 - Cài một lần (root, đã chạy): `bash deploy/beta/setup-beta.sh`. Cấu hình `.env` của beta nằm ở `/opt/coffeepos-beta/shared/.env`.
 - DNS: bản ghi **A** `beta` → `42.96.2.112` tại nhà cung cấp tên miền.
-- HTTPS (sau khi DNS đã trỏ đúng): `apt install -y certbot python3-certbot-nginx && certbot --nginx -d beta.vibe02-htpn.buzz`,
-  rồi xoá dòng `COOKIE_SECURE=false` trong `/opt/coffeepos-beta/shared/.env` và restart 2 dịch vụ beta.
+- HTTPS: đã cài bằng `certbot --nginx -d beta.vibe02-htpn.buzz` (Let's Encrypt, tự gia hạn qua `certbot.timer`;
+  HTTP tự chuyển sang HTTPS; cookie đăng nhập có cờ `Secure`). `setup-beta.sh` không ghi đè site đã có HTTPS.
 - Webhook SePay cho beta: `https://beta.vibe02-htpn.buzz/api/payments/sepay/webhook`.
 
 ## Xem sơ đồ

@@ -116,7 +116,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/beta'
     environment:
       name: beta
-      url: http://beta.vibe02-htpn.buzz
+      url: https://beta.vibe02-htpn.buzz
     concurrency:
       group: deploy-beta
       cancel-in-progress: false
@@ -149,8 +149,9 @@ jobs:
             tar -xzf /opt/coffeepos-beta/incoming/$ID.tgz -C /opt/coffeepos-beta/releases/$ID
             rm -f /opt/coffeepos-beta/incoming/$ID.tgz
             bash /opt/coffeepos-beta/releases/$ID/deploy/release.sh $ID beta"
-      # Gửi kèm Host header thay vì gọi domain: kiểm tra được ngay cả khi DNS chưa cập nhật tới runner.
-      - name: Kiểm tra từ bên ngoài
+      # Gọi HTTPS thật (có kiểm chứng chỉ). --resolve trỏ thẳng về VPS → không phụ thuộc DNS cache của runner.
+      - name: Kiểm tra từ bên ngoài (HTTPS)
         run: |
-          curl -fsS --retry 5 --retry-delay 2 --retry-all-errors -H "Host: $BETA_DOMAIN" "http://${{ vars.DEPLOY_HOST }}/api/health"
-          curl -fsS -o /dev/null -w 'Trang đăng nhập beta: HTTP %{http_code}\n' -H "Host: $BETA_DOMAIN" "http://${{ vars.DEPLOY_HOST }}/login"
+          RESOLVE="--resolve $BETA_DOMAIN:443:${{ vars.DEPLOY_HOST }}"
+          curl -fsS --retry 5 --retry-delay 2 --retry-all-errors $RESOLVE "https://$BETA_DOMAIN/api/health"
+          curl -fsS -o /dev/null -w 'Trang đăng nhập beta: HTTP %{http_code}\n' $RESOLVE "https://$BETA_DOMAIN/login"
