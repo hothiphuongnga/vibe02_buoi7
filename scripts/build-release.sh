@@ -7,6 +7,7 @@
 #   db/            schema.sql (chạy lại an toàn mỗi lần deploy)
 #   deploy/        script kích hoạt bản phát hành trên server
 # Dùng: scripts/build-release.sh [file-đầu-ra]
+#   BACKEND_URL=http://127.0.0.1:4001 scripts/build-release.sh   # bản beta (backend cổng 4001)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +21,7 @@ echo "▶ Build frontend (standalone)"
 DIST=.next-release # thư mục riêng → không đụng .next của `npm run dev`
 rm -rf "frontend/$DIST"
 # API được nginx chuyển thẳng sang backend; rewrite trong Next chỉ là đường dự phòng.
-NEXT_DIST_DIR=$DIST NEXT_OUTPUT=standalone BACKEND_URL=http://127.0.0.1:4000 npm run build -w frontend
+NEXT_DIST_DIR=$DIST NEXT_OUTPUT=standalone BACKEND_URL="${BACKEND_URL:-http://127.0.0.1:4000}" npm run build -w frontend
 
 mkdir -p "$STAGE/web"
 cp -R "frontend/$DIST/standalone/." "$STAGE/web/"
