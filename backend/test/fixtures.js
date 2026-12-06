@@ -29,7 +29,7 @@ export function assertTestDatabase(url) {
 
 /** @param {(sql: string, params?: unknown[]) => Promise<{rows: any[]}>} query */
 export async function resetAndSeed(query) {
-  await query('TRUNCATE order_items, orders, price_history, products, categories, users RESTART IDENTITY CASCADE');
+  await query('TRUNCATE payment_transactions, payment_audit_logs, order_items, orders, price_history, products, categories, users RESTART IDENTITY CASCADE');
   await query('ALTER SEQUENCE order_code_seq RESTART WITH 1');
   await query(`INSERT INTO categories (name, sort_order) VALUES ('Cà phê', 1), ('Trà', 2), ('Bánh', 3)`);
   await query(`INSERT INTO products (name, category_id, price, has_size, is_active) VALUES

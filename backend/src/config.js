@@ -28,5 +28,16 @@ export const config = {
     const flag = process.env.COOKIE_SECURE;
     return flag === undefined ? this.isProd : flag === 'true';
   },
+  // Tài khoản nhận chuyển khoản (VietQR). Không bắt buộc: thiếu thì chỉ tắt thanh toán chuyển khoản.
+  get bank() {
+    const code = process.env.BANK_CODE;
+    const accountNo = process.env.BANK_ACCOUNT_NO;
+    if (!code || !accountNo) return null;
+    return { code, accountNo, accountName: process.env.BANK_ACCOUNT_NAME ?? '' };
+  },
+  // API key đặt trong cấu hình webhook SePay (header "Authorization: Apikey <key>").
+  get sepayWebhookApiKey() {
+    return process.env.SEPAY_WEBHOOK_API_KEY || null;
+  },
   jwtExpiresIn: '12h',
 };

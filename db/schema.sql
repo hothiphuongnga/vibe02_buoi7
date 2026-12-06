@@ -79,4 +79,48 @@ CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_status     ON orders (status) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id);
 
+-- ── Thanh toán chuyển khoản (VietQR + SePay) ─────────────────────────────────────
+-- Viết dạng ALTER ... IF NOT EXISTS vì deploy/release.sh chạy lại file này trên DB đã có dữ liệu.
+-- Đơn cũ và đơn tiền mặt mặc định 'paid'; chỉ đơn chuyển khoản mới tạo ở trạng thái 'unpaid'.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method varchar(20) NOT NULL DEFAULT 'cash'
+  CHECK (payment_method IN ('cash', 'transfer'));
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status varchar(20) NOT NULL DEFAULT 'paid'
+  CHECK (payment_status IN ('unpaid', 'paid'));
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+UPDATE orders SET paid_at = created_at WHERE payment_status = 'paid' AND paid_at IS NULL;
+
+-- Mọi giao dịch SePay báo về đều được lưu (kể cả không khớp đơn) để đối soát/hoàn tiền.
+CREATE TABLE IF NOT EXISTS payment_transactions (
+  id               serial PRIMARY KEY,
+  provider         varchar(20)  NOT NULL DEFAULT 'sepay',
+  provider_txn_id  bigint       NOT NULL,              -- id giao dịch phía SePay: chống ghi nhận trùng khi webhook gửi lại
+  -- Kiểu rộng (text, bigint): dữ liệu do bên ngoài gửi, vượt cột → INSERT lỗi → SePay gửi lại mãi mà không lưu được.
+  gateway          text,
+  account_number   text,
+  transfer_type    text         NOT NULL,
+  amount           bigint       NOT NULL CHECK (amount >= 0),
+  content          text,
+  reference_code   text,
+  transaction_date timestamptz,
+  order_id         integer      REFERENCES orders(id),
+  match_result     varchar(20)  NOT NULL
+                   CHECK (match_result IN ('matched', 'amount_mismatch', 'already_paid', 'unmatched', 'ignored')),
+  note             text,
+  raw              jsonb        NOT NULL,
+  received_at      timestamptz  NOT NULL DEFAULT now(),
+  UNIQUE (provider, provider_txn_id)
+);
+CREATE INDEX IF NOT EXISTS idx_payment_txn_order ON payment_transactions (order_id);
+
+-- Luật: thao tác thủ công trên thanh toán phải ghi ai, khi nào, lý do.
+CREATE TABLE IF NOT EXISTS payment_audit_logs (
+  id         serial PRIMARY KEY,
+  order_id   integer     NOT NULL REFERENCES orders(id),
+  action     varchar(30) NOT NULL CHECK (action IN ('manual_confirm', 'cancel', 'switch_to_cash')),
+  reason     text        NOT NULL CHECK (length(btrim(reason)) > 0),
+  actor_id   integer     REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_payment_audit_order ON payment_audit_logs (order_id);
+
 COMMIT;

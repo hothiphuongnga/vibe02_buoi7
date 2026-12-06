@@ -5,11 +5,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import AppShell from '@/components/AppShell/AppShell';
 import { api } from '@/lib/api';
 import { CHANNEL_LABEL, formatDateTime, formatVND, todayVN } from '@/lib/format';
+import { PAYMENT_METHOD_LABEL } from '@/lib/payments';
 import styles from './orders.module.css';
 
 const ROLES = ['manager', 'admin'];
 const HOURS = Array.from({ length: 16 }, (_, i) => i + 6); // 6h–21h
 const PEAK = new Set([7, 8]); // cao điểm 7h–9h
+
+function orderStatusLabel(o) {
+  if (o.status === 'cancelled') return 'Đã hủy';
+  if (o.paymentStatus !== 'paid') return 'Chờ chuyển khoản';
+  return o.status === 'done' ? 'Đã pha' : 'Chờ pha';
+}
 
 export default function OrdersPage() {
   return (
@@ -33,10 +40,7 @@ function OrdersReport() {
     const requestId = ++latestRequest.current;
     const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v));
     try {
-      const [s, l] = await Promise.all([
-        api(`/reports/summary?${qs}`),
-        api(`/orders?${qs}&page=${page}`),
-      ]);
+      const [s, l] = await Promise.all([api(`/reports/summary?${qs}`), api(`/orders?${qs}&page=${page}`)]);
       if (requestId !== latestRequest.current) return;
       setSummary(s);
       setList(l);
@@ -110,6 +114,13 @@ function OrdersReport() {
                 summary.orderCount ? ` (${Math.round((summary.deliveryCount / summary.orderCount) * 100)}%)` : ''
               }`}
             />
+            {summary.byPaymentMethod.map((m) => (
+              <Kpi
+                key={m.method}
+                label={`${PAYMENT_METHOD_LABEL[m.method]} (${m.count} đơn)`}
+                value={formatVND(m.revenue)}
+              />
+            ))}
           </div>
 
           <section className={`card ${styles.chart}`} aria-label="Số đơn theo giờ">
@@ -146,6 +157,7 @@ function OrdersReport() {
                   <th>Thu ngân</th>
                   <th className="num">Số ly/món</th>
                   <th className="num">Tổng tiền</th>
+                  <th>Thanh toán</th>
                   <th>Trạng thái</th>
                   <th />
                 </tr>
@@ -164,7 +176,8 @@ function OrdersReport() {
                     <td className="num">
                       <b>{formatVND(o.total)}</b>
                     </td>
-                    <td>{o.status === 'done' ? 'Đã pha' : o.status === 'pending' ? 'Chờ pha' : 'Đã hủy'}</td>
+                    <td>{PAYMENT_METHOD_LABEL[o.paymentMethod]}</td>
+                    <td>{orderStatusLabel(o)}</td>
                     <td>
                       <Link href={`/receipt/${o.code}`}>Xem · In lại</Link>
                     </td>
@@ -172,7 +185,7 @@ function OrdersReport() {
                 ))}
                 {list.rows.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="muted">
+                    <td colSpan={10} className="muted">
                       Không có đơn trong khoảng thời gian này.
                     </td>
                   </tr>
@@ -181,7 +194,12 @@ function OrdersReport() {
             </table>
           </div>
           <div className={styles.pager}>
-            <button type="button" className="btn btn-outline btn-sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
               ‹ Trước
             </button>
             <span>

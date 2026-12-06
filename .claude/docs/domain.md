@@ -14,6 +14,13 @@
 ## Trạng thái Order
 `draft` → `pending` (gửi pha chế) → `served` → `paid` | `cancelled`
 
+## Thanh toán (`orders.payment_method`, `orders.payment_status`)
+- `cash`: tạo đơn là `paid` ngay. `transfer`: tạo đơn `unpaid`, hiện VietQR (nội dung = mã đơn bỏ dấu `-`).
+- Webhook SePay chỉ tự chuyển `paid` khi đúng tài khoản + đúng mã đơn + **đúng số tiền**; còn lại lưu
+  `payment_transactions` để quản lý xử lý.
+- Quầy pha và báo cáo doanh thu chỉ tính đơn `paid`.
+- Thao tác tay (xác nhận, đổi tiền mặt, huỷ) ghi `payment_audit_logs` (ai, khi nào, lý do).
+
 ## Vai trò
 - **Admin**: quản lý menu, nhân viên, xem báo cáo
 - **Cashier**: tạo order, thanh toán, mở/đóng ca

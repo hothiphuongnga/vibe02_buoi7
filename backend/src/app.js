@@ -7,6 +7,7 @@ import { errorHandler, notFound } from './middleware/error.js';
 import { authRouter } from './routes/auth.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 import { ordersRouter } from './routes/orders.routes.js';
+import { paymentsRouter } from './routes/payments.routes.js';
 import { categoriesRouter, productsRouter } from './routes/products.routes.js';
 import { reportsRouter } from './routes/reports.routes.js';
 
@@ -34,6 +35,8 @@ export function createApp() {
   app.use('/api/products', authenticate, productsRouter);
   app.use('/api/orders', authenticate, ordersRouter);
   app.use('/api/reports', authenticate, authorize('manager', 'admin'), reportsRouter);
+  // Webhook do SePay gọi (không có phiên đăng nhập) → tự xác thực bằng API key trong router.
+  app.use('/api/payments', paymentsRouter);
 
   app.use('/api', notFound);
   app.use(errorHandler);

@@ -21,6 +21,11 @@ const ROUTES = [
   'get /orders/queue',
   'get /orders/{code}',
   'patch /orders/{id}/status',
+  'get /orders/{code}/payment',
+  'post /orders/{code}/payment/confirm',
+  'post /orders/{code}/payment/cash',
+  'post /orders/{code}/payment/cancel',
+  'post /payments/sepay/webhook',
   'get /reports/summary',
 ];
 
